@@ -27,11 +27,11 @@ Documented in full in [`notes/data-quality-findings.md`](notes/data-quality-find
 
 **One value packed into many rows.** The `Violations` column stores an unlimited number of separate violations in a single pipe-delimited string, each prefixed with a numeric code and followed by the inspector's free-text comments after a `- Comments:` marker. In that form it cannot be counted, grouped, or joined. Parsing it produced a normalized child table of 373,371 rows keyed to `inspection_id`, which is what makes every violation-level query in this repo possible. The delimiter has inconsistent whitespace, so the split uses a regex pattern rather than a fixed string.
 
-**16% of rows are not inspection outcomes.** Alongside Pass (56,324), Fail (22,178), and Pass w/ Conditions (18,228), the `Results` column contains Out of Business (8,531), No Entry (7,558), Not Ready (2,652), and Business Not Located (24). These are the inspector reporting they could not inspect. Leaving all 18,765 in the denominator understates the overall failure rate by roughly 4 percentage points.
+**16% of the 2020+ rows are not inspection outcomes.** Alongside Pass (56,324), Fail (22,178), and Pass w/ Conditions (18,228), the `Results` column contains Out of Business (8,531), No Entry (7,558), Not Ready (2,652), and Business Not Located (24). These are the inspector reporting they could not inspect. Leaving all 18,765 in the denominator understates the overall failure rate by roughly 4 percentage points.
 
-**Placeholder values that pass a null check.** `License #` has only 19 true nulls, but 831 rows carry a literal `0`. These read as populated while carrying no identifying information. Because the re-inspection analysis partitions by license number, leaving them in would treat every affected row as one artificial establishment. Among the restaurant rows with a placeholder license, 51 of 192 categorized inspections were re-inspections, meaning those establishments have a prior failure that cannot be linked to its follow-up. Coerced to null during cleaning.
+**Placeholder values that pass a null check.** Across the full 315,223-row dataset, `License #` has only 19 true nulls, but 831 rows carry a literal `0`. These read as populated while carrying no identifying information. Because the re-inspection analysis partitions by license number, leaving them in would treat every affected row as one artificial establishment. Among the restaurant rows with a placeholder license, 51 of 192 categorized inspections were re-inspections, meaning those establishments have a prior failure that cannot be linked to its follow-up. Coerced to null during cleaning, which leaves 303 null licenses in the 2020+ data.
 
-**94 spellings of one city.** `City` is uncontrolled free text: `CHICAGO`, `Chicago`, `chicago`, `CCHICAGO`, `CHICAGOO`, `CHICAGOCHICAGO`, `CHICAGO.`. Rather than hand-mapping ninety variants, normalization uppercases, strips whitespace, and collapses anything containing the substring `CHICAGO`. That single rule caught every misspelling, leaving 115,304 Chicago rows and a genuine tail of 191 suburban records.
+**94 distinct values in one city's dataset.** `City` is uncontrolled free text: `CHICAGO`, `Chicago`, `chicago`, `CCHICAGO`, `CHICAGOO`, `CHICAGOCHICAGO`, `CHICAGO.`. Rather than hand-mapping ninety variants, normalization uppercases, strips whitespace, and collapses anything containing the substring `CHICAGO`. That single rule caught every misspelling, leaving 115,304 Chicago rows and a genuine tail of 191 suburban records.
 
 **Uncontrolled categories.** `Facility Type` is free text with inconsistent casing and overlapping values (`CHURCH` and `CHURCH/SPECIAL EVENTS` coexist as distinct categories), so any aggregation by establishment type is approximate rather than exact.
 
@@ -55,17 +55,17 @@ Restaurants appear in all three tiers, which means the tier is not a property of
 
 ![Violation frequency vs severity](outputs/figures/violation_frequency_vs_severity.png)
 
-Code 55 (physical facilities installed, maintained, clean) is the most-cited violation in the dataset at **66,589 occurrences**, and it appears on a failed inspection only about a third of the time. It is nearly uninformative. Code 38 (insects, rodents, animals not present) is cited **19,094 times** and coincides with failure **67.3%** of the time: both common and predictive, a rare combination.
+Code 55 (physical facilities installed, maintained, clean) is the most-cited violation in the dataset at **66,187 occurrences**, and it appears on a failed inspection only about a third of the time. It is nearly uninformative. Code 38 (insects, rodents, animals not present) is cited **19,094 times** and coincides with failure **67.3%** of the time: both common and predictive, a rare combination.
 
 Sorting by count would have surfaced the uninformative violation and buried the predictive one.
 
-The strongest single signal is codes 59 and 60, "PREVIOUS ... VIOLATION CORRECTED," at **91.4%** and **77.7%**. These are written only where a prior violation exists, so they mark establishments with a history. The specific earlier problem was fixed, and the establishment failed anyway on other grounds. I tested whether this was an artifact of these codes appearing only on re-inspections and it was not: routine Canvass visits account for the plurality of citations, 3,813 of roughly 7,021.
+The strongest single signal is code 59, at **91.4%**. Code 60, at **77.7%**, is the same kind of citation: both read "PREVIOUS ... VIOLATION CORRECTED." These are written only where a prior violation exists, so they mark establishments with a history. The specific earlier problem was fixed, and the establishment failed anyway on other grounds. I tested whether this was an artifact of these codes appearing only on re-inspections and it was not: routine Canvass visits account for the plurality of citations, 3,813 of roughly 7,021.
 
 > Query: [`sql/02_top_violations_on_failures.sql`](sql/02_top_violations_on_failures.sql)
 
 ### 3. Recovery after failure is fast, near-universal, and completely flat across risk tiers
 
-**87.4%** of failed establishments passed their next inspection, at an average of **14.4 days**. Of 22,178 failures, 21,714 had a subsequent inspection, so almost nothing falls through the follow-up system.
+After a failed inspection, the establishment's next one was a pass or conditional pass **87.4%** of the time (18,970 of 21,714), an average of **14.4 days** later. Of 22,178 failures, 21,714 had a subsequent inspection, so almost nothing falls through the follow-up system.
 
 Broken out by tier, the recovery rate is 87.3%, 87.6%, and 87.6%. That is a flat line. Time to the next inspection is likewise 14.3, 13.9, and 16.5 days, a spread small enough to be noise on a two-week cycle.
 
